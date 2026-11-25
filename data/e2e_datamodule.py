@@ -123,13 +123,23 @@ class E2EDataModule(pl.LightningDataModule):
         labels_df = pd.read_pickle(self.labels_data_path)
         print(f'  Loaded labels data: {len(labels_df)} samples')
 
-        # Dataframes are aligned by index - replace label columns
+        # Verify row alignment before copying Stage 1 predictions
         df = eeg_df.copy()
-        df['sentiment label'] = labels_df['sentiment label'].values
-        df['topic_label'] = labels_df['topic_label'].values
-        df['length'] = labels_df['length'].values
-        df['surprisal'] = labels_df['surprisal'].values
-        print(f'  Replaced labels from zuco2best')
+        keys = ['dataset', 'task', 'subject', 'text uid', 'input text']
+        prompt_cols = {
+            'sentiment label': 'pred_sentiment_label',
+            'topic_label': 'pred_topic_label',
+            'length': 'pred_length',
+            'surprisal': 'pred_surprisal',
+        }
+        if not eeg_df[keys].reset_index(drop=True).equals(
+            labels_df[keys].reset_index(drop=True)
+        ):
+            raise ValueError('EEG rows and Stage 1 predictions do not match')
+        if labels_df[list(prompt_cols.values())].isna().any().any():
+            raise ValueError('Missing Stage 1 predictions')
+        for dst, src in prompt_cols.items():
+            df[dst] = labels_df[src].to_numpy()
 
         # Check for required columns
         required_cols = ['eeg', 'mask', 'text uid', 'input text', 'sentiment label',
